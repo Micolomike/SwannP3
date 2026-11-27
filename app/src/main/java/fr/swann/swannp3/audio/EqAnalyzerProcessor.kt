@@ -40,6 +40,8 @@ class EqAnalyzerProcessor : BaseAudioProcessor() {
     private var coefVersion = -1
     private var lastEq = false
     private var scratch = FloatArray(4096)
+    private var lastRawPts = Long.MIN_VALUE
+    private var framesSincePts = 0L
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount > maxCh) {
@@ -56,6 +58,8 @@ class EqAnalyzerProcessor : BaseAudioProcessor() {
         z1.fill(0.0)
         z2.fill(0.0)
         coefVersion = -1
+        lastRawPts = Long.MIN_VALUE
+        framesSincePts = 0L
     }
 
     override fun onReset() {
@@ -95,6 +99,10 @@ class EqAnalyzerProcessor : BaseAudioProcessor() {
         val end = inputBuffer.limit()
         val bytes = end - start
         if (bytes <= 0) return
+        val rawPts = AudioFx.inputPtsUs
+        val ptsUs = if (rawPts == Long.MIN_VALUE) rawPts
+        else if (rawPts == lastRawPts) rawPts + framesSincePts * 1_000_000L / rate
+        else { lastRawPts = rawPts; framesSincePts = 0L; rawPts }
         if (coefVersion != AudioFx.version) updateCoefs()
 
         val eq = AudioFx.eqEnabled
@@ -138,7 +146,8 @@ class EqAnalyzerProcessor : BaseAudioProcessor() {
         }
         inputBuffer.position(end)
         out.flip()
-        AudioFx.analyzer.write(scratch, frames)
+        AudioFx.analyzer.write(scratch, frames, ptsUs)
+        framesSincePts += frames
     }
 
     private fun softClip(x: Double): Double {

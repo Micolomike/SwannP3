@@ -33,6 +33,13 @@ object AudioFx {
     @Volatile var sampleRate = 44100
     @Volatile var channels = 2
 
+    // Synchronisation automatique (renseignée par SyncAudioSink sur le thread de lecture)
+    /** Horodatage (µs, base du lecteur) du tampon en cours d'entrée dans le moteur audio. */
+    @Volatile var inputPtsUs = Long.MIN_VALUE
+    /** Position réellement entendue, latence Bluetooth comprise, telle que calculée par ExoPlayer. */
+    @Volatile var playoutUs = Long.MIN_VALUE
+    @Volatile var playoutNanos = 0L
+
     val analyzer = AnalyzerTap()
 
     private val _eq = MutableStateFlow(EqState())
@@ -133,20 +140,32 @@ object AudioFx {
 
 /**
  * Tampon circulaire alimenté par le thread audio (signal mono, après égaliseur).
- * L'interface lit la fenêtre correspondant à ce qui sort réellement du haut-parleur,
- * en retranchant la latence du tampon audio (réglable dans les réglages).
+ * Chaque bloc écrit est horodaté avec le temps média du lecteur, ce qui permet
+ * de retrouver exactement les échantillons qui sortent du haut-parleur ou de
+ * l'enceinte Bluetooth (ExoPlayer connaît la latence de sortie).
  */
 class AnalyzerTap {
-    private val size = 1 shl 16
-    private val mask = size - 1
+    private val size = 1 shl 17
+    private val mask = (size - 1).toLong()
     private val ring = FloatArray(size)
     @Volatile private var written = 0L
     @Volatile private var lastWriteNanos = 0L
 
-    fun write(src: FloatArray, n: Int) {
+    private val markN = 512
+    private val markFrame = LongArray(markN)
+    private val markPts = LongArray(markN)
+    @Volatile private var markCount = 0L
+
+    fun write(src: FloatArray, n: Int, ptsUs: Long) {
         var w = written
+        if (ptsUs != Long.MIN_VALUE) {
+            val m = (markCount % markN).toInt()
+            markFrame[m] = w
+            markPts[m] = ptsUs
+            markCount = markCount + 1
+        }
         for (i in 0 until n) {
-            ring[(w and mask.toLong()).toInt()] = src[i]
+            ring[(w and mask).toInt()] = src[i]
             w++
         }
         written = w
@@ -154,11 +173,43 @@ class AnalyzerTap {
     }
 
     fun reset() {
-        written = 0L
-        lastWriteNanos = 0L
+        markCount = 0L
     }
 
-    /** Copie dans [out] les échantillons « en cours d'écoute ». Renvoie false si rien d'exploitable. */
+    private fun copy(out: FloatArray, end: Long): Boolean {
+        val w = written
+        val e = minOf(end, w)
+        val start = e - out.size
+        if (start < 0 || start < w - size + 1) return false
+        for (i in out.indices) out[i] = ring[((start + i) and mask).toInt()]
+        return true
+    }
+
+    /**
+     * Mode automatique : se cale sur la position de sortie d'ExoPlayer.
+     * [fineMs] positif = images retardées. Renvoie false si l'horloge n'est pas disponible.
+     */
+    fun readSynced(out: FloatArray, rate: Int, fineMs: Int): Boolean {
+        val pUs = AudioFx.playoutUs
+        if (pUs == Long.MIN_VALUE) return false
+        val elapsedUs = ((System.nanoTime() - AudioFx.playoutNanos) / 1000).coerceIn(0L, 250_000L)
+        val target = pUs + elapsedUs - fineMs * 1000L
+        val count = markCount
+        val first = maxOf(0L, count - markN)
+        var k = count - 1
+        while (k >= first) {
+            val m = (k % markN).toInt()
+            val pts = markPts[m]
+            if (pts <= target && target - pts < 3_000_000L) {
+                val end = markFrame[m] + (target - pts) * rate / 1_000_000L
+                return copy(out, end)
+            }
+            k--
+        }
+        return false
+    }
+
+    /** Mode manuel : latence fixe estimée par l'utilisateur. */
     fun read(out: FloatArray, latencyMs: Int, rate: Int): Boolean {
         val w = written
         val t = lastWriteNanos
@@ -166,11 +217,6 @@ class AnalyzerTap {
         val latencyFrames = latencyMs.toLong() * rate / 1000
         val elapsedFrames = ((System.nanoTime() - t) / 1_000_000_000.0 * rate).toLong()
             .coerceIn(0L, latencyFrames)
-        var end = w - latencyFrames + elapsedFrames
-        if (end > w) end = w
-        val start = end - out.size
-        if (start < 0 || start < w - size + 1) return false
-        for (i in out.indices) out[i] = ring[((start + i) and mask.toLong()).toInt()]
-        return true
+        return copy(out, w - latencyFrames + elapsedFrames)
     }
 }

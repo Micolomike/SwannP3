@@ -24,6 +24,17 @@ class UiSettings(ctx: Context) {
         get() = _sync.intValue
         set(v) { _sync.intValue = v; p.edit().putInt("sync", v).apply() }
 
+    private val _syncAuto = mutableStateOf(p.getBoolean("sync_auto", true))
+    var syncAuto: Boolean
+        get() = _syncAuto.value
+        set(v) { _syncAuto.value = v; p.edit().putBoolean("sync_auto", v).apply() }
+
+    private val _syncFine = mutableIntStateOf(p.getInt("sync_fine", 0))
+    /** Correction fine en mode automatique, -300 .. +300 ms (positif = barres retardées). */
+    var syncFineMs: Int
+        get() = _syncFine.intValue
+        set(v) { _syncFine.intValue = v; p.edit().putInt("sync_fine", v).apply() }
+
     private val _remaining = mutableStateOf(p.getBoolean("remaining", false))
     var timeRemaining: Boolean
         get() = _remaining.value

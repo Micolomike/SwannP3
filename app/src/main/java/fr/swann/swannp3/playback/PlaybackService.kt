@@ -16,6 +16,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import java.nio.ByteBuffer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -68,12 +70,41 @@ class FxRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
-    ): AudioSink =
+    ): AudioSink = SyncAudioSink(
         DefaultAudioSink.Builder(context)
             .setAudioProcessors(arrayOf<AudioProcessor>(EqAnalyzerProcessor()))
             .setEnableFloatOutput(false)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()
+    )
+}
+
+/**
+ * Enveloppe du moteur de sortie audio : relève l'horodatage des tampons entrants et la
+ * position réellement jouée (ExoPlayer y inclut la latence de la sortie, Bluetooth compris).
+ * L'analyseur s'en sert pour afficher exactement ce qu'on entend.
+ */
+@OptIn(UnstableApi::class)
+class SyncAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
+    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        AudioFx.inputPtsUs = presentationTimeUs
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+    }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val p = super.getCurrentPositionUs(sourceEnded)
+        if (p != AudioSink.CURRENT_POSITION_NOT_SET) {
+            AudioFx.playoutUs = p
+            AudioFx.playoutNanos = System.nanoTime()
+        }
+        return p
+    }
+
+    override fun flush() {
+        super.flush()
+        AudioFx.playoutUs = Long.MIN_VALUE
+        AudioFx.analyzer.reset()
+    }
 }
 
 @OptIn(UnstableApi::class)

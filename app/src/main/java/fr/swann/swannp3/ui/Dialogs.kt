@@ -102,14 +102,37 @@ fun SettingsDialog(settings: UiSettings, onDismiss: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             LedToggle("Crêtes suspendues", settings.peaks, { settings.peaks = !settings.peaks })
             Spacer(Modifier.height(10.dp))
-            RetroText("Synchro image / son : ${settings.syncMs} ms", color = RC.Gold, size = 11.sp)
-            RetroText("Augmente si les barres sont en avance sur la musique.", color = RC.LcdDim, size = 10.sp, maxLines = 2)
+            LedToggle("Synchro automatique image / son", settings.syncAuto, { settings.syncAuto = !settings.syncAuto })
             Spacer(Modifier.height(4.dp))
-            RetroHSlider(
-                value = { settings.syncMs / 800f },
-                onChange = { settings.syncMs = ((it * 800).toInt() / 10) * 10 },
-                modifier = Modifier.fillMaxWidth().height(18.dp),
-            )
+            if (settings.syncAuto) {
+                RetroText(
+                    "Correction fine : " + (if (settings.syncFineMs > 0) "+" else "") + "${settings.syncFineMs} ms",
+                    color = RC.Gold, size = 11.sp,
+                )
+                RetroText(
+                    "Le retard Bluetooth est compensé tout seul. Si les barres restent en avance, pousse vers la droite.",
+                    color = RC.LcdDim, size = 10.sp, maxLines = 3,
+                )
+                Spacer(Modifier.height(4.dp))
+                RetroHSlider(
+                    value = { (settings.syncFineMs + 300) / 600f },
+                    onChange = { v ->
+                        val ms = ((v * 600).toInt() - 300) / 10 * 10
+                        settings.syncFineMs = if (kotlin.math.abs(ms) <= 10) 0 else ms
+                    },
+                    modifier = Modifier.fillMaxWidth().height(18.dp),
+                    centerMark = true,
+                )
+            } else {
+                RetroText("Retard fixe : ${settings.syncMs} ms", color = RC.Gold, size = 11.sp)
+                RetroText("Augmente si les barres sont en avance sur la musique.", color = RC.LcdDim, size = 10.sp, maxLines = 2)
+                Spacer(Modifier.height(4.dp))
+                RetroHSlider(
+                    value = { settings.syncMs / 1000f },
+                    onChange = { settings.syncMs = ((it * 1000).toInt() / 10) * 10 },
+                    modifier = Modifier.fillMaxWidth().height(18.dp),
+                )
+            }
             Spacer(Modifier.height(10.dp))
             LedToggle("Temps restant (au lieu d'écoulé)", settings.timeRemaining, { settings.timeRemaining = !settings.timeRemaining })
             Spacer(Modifier.height(6.dp))

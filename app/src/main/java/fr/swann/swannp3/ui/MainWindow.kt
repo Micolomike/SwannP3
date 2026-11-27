@@ -198,7 +198,7 @@ private fun AnalyzerView(hub: PlayerHub, settings: UiSettings, tick: LongState, 
             gy += step
         }
         if (mode == 2) return@Canvas
-        engine.update(now, hub.isPlaying.value, settings.syncMs)
+        engine.update(now, hub.isPlaying.value, settings.syncAuto, if (settings.syncAuto) settings.syncFineMs else settings.syncMs)
         if (mode == 0) {
             val n = engine.bars
             val gap = 1.5.dp.toPx()

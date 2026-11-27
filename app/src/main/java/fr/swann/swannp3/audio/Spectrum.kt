@@ -114,11 +114,13 @@ class VisualEngine(val bars: Int = 20) {
         private set
     private var lastNanos = 0L
 
-    fun update(nowNanos: Long, playing: Boolean, syncMs: Int) {
+    /** [auto] : synchro sur l'horloge de sortie ; [ms] : correction fine (auto) ou latence fixe (manuel). */
+    fun update(nowNanos: Long, playing: Boolean, auto: Boolean, ms: Int) {
         val dt = if (lastNanos == 0L) 0.016f else ((nowNanos - lastNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastNanos = nowNanos
         val rate = AudioFx.sampleRate
-        val ok = playing && AudioFx.analyzer.read(samples, syncMs, rate)
+        val ok = playing && (if (auto) AudioFx.analyzer.readSynced(samples, rate, ms) || AudioFx.analyzer.read(samples, 300, rate)
+            else AudioFx.analyzer.read(samples, ms, rate))
         if (ok) {
             analyzer.compute(samples, rate, target)
             val off = fftN - scope.size
