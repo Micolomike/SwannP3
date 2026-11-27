@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SwannP3</string>
+    <string name="widget_name">SwannP3 mini lecteur</string>
+    <string name="widget_empty">Aucun morceau</string>
+</resources>

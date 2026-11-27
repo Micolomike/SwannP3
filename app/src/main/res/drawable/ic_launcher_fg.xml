@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cadre doré -->
+    <path android:fillColor="#D9B54A" android:pathData="M28,30h52v48h-52z" />
+    <path android:fillColor="#8A6A1C" android:pathData="M30,32h48v44h-48z" />
+    <!-- Afficheur LCD -->
+    <path android:fillColor="#000000" android:pathData="M32,34h44v40h-44z" />
+    <!-- Barres de l'analyseur -->
+    <path android:fillColor="#00E000" android:pathData="M35,70h5v-14h-5z M42,70h5v-24h-5z M49,70h5v-30h-5z M56,70h5v-20h-5z M63,70h5v-26h-5z M70,70h4v-12h-4z" />
+    <path android:fillColor="#E8E000" android:pathData="M42,46h5v-3h-5z M49,40h5v-3h-5z M63,44h5v-3h-5z" />
+    <!-- Crêtes -->
+    <path android:fillColor="#E0E0E0" android:pathData="M35,53h5v1.5h-5z M42,40h5v1.5h-5z M49,35.5h5v1.5h-5z M56,46h5v1.5h-5z M63,38h5v1.5h-5z M70,55h4v1.5h-4z" />
+</vector>
