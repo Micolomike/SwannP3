@@ -248,7 +248,7 @@ fun SwannP3App(hub: PlayerHub, settings: UiSettings, version: String) {
                     item("Par artiste") { sortBy { it.artist + "\u0000" + it.album + "\u0000" + "%04d".format(it.trackNo) } },
                     item("Par album") { sortBy { it.album + "\u0000" + "%04d".format(it.trackNo) } },
                     item("Par dossier / nom de fichier") { sortBy { it.folder + "/" + it.fileName } },
-                    item("Inverser l'ordre") { hub.reorder(items.indices.reversed()) },
+                    item("Inverser l'ordre") { hub.reorder(items.indices.toList().reversed()) },
                     item("Mélanger") { hub.reorder(items.indices.shuffled()) },
                 ),
                 close,
