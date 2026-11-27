@@ -162,8 +162,8 @@ fun MainWindow(
 
 @Composable
 private fun TimeDisplay(src: Source, settings: UiSettings, tick: LongState, modifier: Modifier) {
-    val src = remember { MutableInteractionSource() }
-    Canvas(modifier.clickable(interactionSource = src, indication = null) { settings.timeRemaining = !settings.timeRemaining }) {
+    val click = remember { MutableInteractionSource() }
+    Canvas(modifier.clickable(interactionSource = click, indication = null) { settings.timeRemaining = !settings.timeRemaining }) {
         val now = tick.longValue
         val playing = src.playing()
         val stopped = src.stopped()
