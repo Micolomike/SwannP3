@@ -1,6 +1,9 @@
 package fr.swann.swannp3.ui
 
+import android.Manifest
 import android.app.Activity
+import android.provider.Settings
+import fr.swann.swannp3.external.ExternalHub
 import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
@@ -89,6 +92,15 @@ fun SwannP3App(hub: PlayerHub, settings: UiSettings, version: String) {
         if (ok) next?.invoke() else toast("Sans cette autorisation, utilise « Des fichiers… »")
     }
 
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        ExternalHub.refresh()
+        if (!ok) toast("Autorisation refusée : les barres resteront à plat en mode Deezer")
+    }
+
+    fun openDeezer() {
+        if (!ExternalHub.launchDeezer(ctx)) toast("Deezer n'est pas installé")
+    }
+
     fun withLibrary(block: (List<Track>) -> Unit) {
         val run = {
             dialog = Dlg.Loading("Lecture de la bibliothèque…")
@@ -136,12 +148,34 @@ fun SwannP3App(hub: PlayerHub, settings: UiSettings, version: String) {
             .systemBarsPadding()
             .padding(4.dp)
     ) {
-        MainWindow(hub, settings, tick, onMenu = { dialog = Dlg.Main }, onEject = { dialog = Dlg.Add })
-        if (settings.showEq) {
+        MainWindow(
+            hub, settings, tick,
+            onMenu = { dialog = Dlg.Main },
+            onEject = { if (settings.extMode) openDeezer() else dialog = Dlg.Add },
+        )
+        if (settings.extMode) {
+            Spacer(Modifier.height(4.dp))
+            DeezerWindow(
+                settings = settings,
+                onNotifAccess = {
+                    runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                },
+                onAppSettings = {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+                        )
+                    }
+                },
+                onMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                onOpenDeezer = { openDeezer() },
+                modifier = Modifier.weight(1f),
+            )
+        } else if (settings.showEq) {
             Spacer(Modifier.height(4.dp))
             EqWindow(onPresets = { dialog = Dlg.Presets })
         }
-        if (settings.showPl) {
+        if (settings.extMode) Unit else if (settings.showPl) {
             Spacer(Modifier.height(4.dp))
             PlaylistWindow(
                 hub = hub,
@@ -159,6 +193,13 @@ fun SwannP3App(hub: PlayerHub, settings: UiSettings, version: String) {
         }
     }
 
+    // Mode Deezer : démarre / arrête la télécommande et la capture
+    val ext = settings.extMode
+    LaunchedEffect(ext) {
+        if (ext) hub.pauseIfPlaying()
+        ExternalHub.setWanted(ctx, ext)
+    }
+
     val close = { dialog = null }
     fun item(label: String, action: () -> Unit) = MenuItem(label) { dialog = null; action() }
 
@@ -172,7 +213,10 @@ fun SwannP3App(hub: PlayerHub, settings: UiSettings, version: String) {
         Dlg.Main -> MenuDialog(
             "MENU",
             listOf(
-                item("Ajouter de la musique…") { dialog = Dlg.Add },
+                item(if (settings.extMode) "Revenir à la musique de SwannP3" else "Mode Deezer (télécommande + barres en direct)") {
+                    settings.extMode = !settings.extMode
+                },
+                item("Ajouter de la musique…") { settings.extMode = false; dialog = Dlg.Add },
                 item("Préréglages d'égaliseur…") { dialog = Dlg.Presets },
                 item("Minuteur de sommeil…") { dialog = Dlg.Sleep },
                 item("Réglages…") { dialog = Dlg.Settings },

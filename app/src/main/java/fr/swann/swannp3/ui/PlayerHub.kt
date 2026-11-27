@@ -110,6 +110,8 @@ class PlayerHub(private val app: Context) {
         if (c.isPlaying) c.pause() else if (c.mediaItemCount > 0) play()
     }
 
+    fun pauseIfPlaying() = withC { if (it.isPlaying) it.pause() }
+
     fun stop() = withC { c ->
         c.pause()
         c.seekTo(0)

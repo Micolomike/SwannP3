@@ -35,6 +35,22 @@ class UiSettings(ctx: Context) {
         get() = _syncFine.intValue
         set(v) { _syncFine.intValue = v; p.edit().putInt("sync_fine", v).apply() }
 
+    private val _ext = mutableStateOf(p.getBoolean("ext_mode", false))
+    /** Mode Deezer : SwannP3 sert de télécommande et l'analyseur écoute la sortie son. */
+    var extMode: Boolean
+        get() = _ext.value
+        set(v) { _ext.value = v; p.edit().putBoolean("ext_mode", v).apply() }
+
+    private val _dBt = mutableIntStateOf(p.getInt("ext_delay_bt", 0))
+    var extDelayBtMs: Int
+        get() = _dBt.intValue
+        set(v) { _dBt.intValue = v; p.edit().putInt("ext_delay_bt", v).apply() }
+
+    private val _dSpk = mutableIntStateOf(p.getInt("ext_delay_spk", 0))
+    var extDelaySpeakerMs: Int
+        get() = _dSpk.intValue
+        set(v) { _dSpk.intValue = v; p.edit().putInt("ext_delay_spk", v).apply() }
+
     private val _remaining = mutableStateOf(p.getBoolean("remaining", false))
     var timeRemaining: Boolean
         get() = _remaining.value

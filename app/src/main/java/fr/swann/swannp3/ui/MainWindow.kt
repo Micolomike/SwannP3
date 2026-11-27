@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import fr.swann.swannp3.audio.AudioFx
 import fr.swann.swannp3.audio.VisualEngine
+import fr.swann.swannp3.external.ExternalHub
+import fr.swann.swannp3.external.OutputCapture
 import fr.swann.swannp3.data.formatTime
 import fr.swann.swannp3.playback.SleepTimer
 import android.os.SystemClock
@@ -47,6 +49,10 @@ fun MainWindow(
     onMenu: () -> Unit,
     onEject: () -> Unit,
 ) {
+    val ext = settings.extMode
+    val internal = remember(hub) { InternalSource(hub) }
+    val src: Source = if (ext) ExternalSource else internal
+    val extInfo by ExternalHub.info.collectAsState()
     val items by hub.items.collectAsState()
     val idx by hub.currentIndex.collectAsState()
     val shuffle by hub.shuffle.collectAsState()
@@ -54,15 +60,20 @@ fun MainWindow(
     val balance by AudioFx.balanceFlow.collectAsState()
     val track = items.getOrNull(idx)
 
-    val marquee = if (track == null) "SwannP3  ***  Appuie sur ⏏ pour ajouter de la musique"
+    val marquee = if (ext) {
+        val i = extInfo
+        if (i == null) "Mode Deezer  ***  Lance un morceau dans Deezer"
+        else (if (i.artist.isNotBlank()) "${i.artist} - " else "") + i.title +
+            (if (i.durationMs > 0) " (${formatTime(i.durationMs)})" else "") + "  ***"
+    } else if (track == null) "SwannP3  ***  Appuie sur ⏏ pour ajouter de la musique"
     else "${idx + 1}. ${track.displayName} (${formatTime(track.durationMs)})  ***"
 
     RetroWindow("SWANNP3", onMenu = onMenu) {
         Row(Modifier.fillMaxWidth().height(100.dp)) {
             Column(Modifier.weight(0.47f).fillMaxHeight().lcd().padding(4.dp)) {
-                TimeDisplay(hub, settings, tick, Modifier.fillMaxWidth().weight(1f))
+                TimeDisplay(src, settings, tick, Modifier.fillMaxWidth().weight(1f))
                 Spacer(Modifier.height(2.dp))
-                AnalyzerView(hub, settings, tick, Modifier.fillMaxWidth().weight(1.15f))
+                AnalyzerView(src, settings, tick, Modifier.fillMaxWidth().weight(1.15f))
             }
             Spacer(Modifier.width(5.dp))
             Column(
@@ -71,20 +82,21 @@ fun MainWindow(
             ) {
                 Marquee(marquee, tick, Modifier.fillMaxWidth().height(22.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    InfoBox(if (track != null && track.bitrateKbps > 0) "${track.bitrateKbps}" else "---")
+                    val has = if (ext) extInfo != null else track != null
+                    InfoBox(if (!ext && track != null && track.bitrateKbps > 0) "${track.bitrateKbps}" else "---")
                     Label("kbps")
-                    InfoBox(if (track != null) "${AudioFx.sampleRate / 1000}" else "--")
+                    InfoBox(if (!has) "--" else if (ext) "${OutputCapture.rateHz() / 1000}" else "${AudioFx.sampleRate / 1000}")
                     Label("kHz")
                     Spacer(Modifier.weight(1f))
-                    val stereo = AudioFx.channels >= 2
-                    RetroText("mono", color = if (track != null && !stereo) RC.LcdText else RC.LcdGhost, size = 9.sp, bold = true)
+                    val stereo = ext || AudioFx.channels >= 2
+                    RetroText("mono", color = if (has && !stereo) RC.LcdText else RC.LcdGhost, size = 9.sp, bold = true)
                     Spacer(Modifier.width(3.dp))
-                    RetroText("stéréo", color = if (track != null && stereo) RC.LcdText else RC.LcdGhost, size = 9.sp, bold = true)
+                    RetroText("stéréo", color = if (has && stereo) RC.LcdText else RC.LcdGhost, size = 9.sp, bold = true)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RetroHSlider(
-                        value = { hub.volume.value },
-                        onChange = { hub.setVolume(it) },
+                        value = { src.volume() },
+                        onChange = { src.setVolume(it) },
                         modifier = Modifier.weight(0.62f).height(14.dp),
                         fill = RC.volumeBrush,
                         tick = tick,
@@ -104,20 +116,22 @@ fun MainWindow(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SleepIndicator(tick, Modifier.weight(1f).height(14.dp))
-                    LedToggle("EQ", settings.showEq, { settings.showEq = !settings.showEq })
-                    Spacer(Modifier.width(4.dp))
-                    LedToggle("PL", settings.showPl, { settings.showPl = !settings.showPl })
+                    LedToggle("DZ", ext, { settings.extMode = !ext })
+                    Spacer(Modifier.width(3.dp))
+                    LedToggle("EQ", settings.showEq && !ext, { if (!ext) settings.showEq = !settings.showEq })
+                    Spacer(Modifier.width(3.dp))
+                    LedToggle("PL", settings.showPl && !ext, { if (!ext) settings.showPl = !settings.showPl })
                 }
             }
         }
         Spacer(Modifier.height(5.dp))
         RetroHSlider(
             value = {
-                val d = hub.durationMs()
-                if (d > 0 && !hub.stopped.value) hub.positionMs().toFloat() / d else 0f
+                val d = src.durationMs()
+                if (d > 0 && !src.stopped()) src.positionMs().toFloat() / d else 0f
             },
             onChange = {},
-            onRelease = { v -> val d = hub.durationMs(); if (d > 0) hub.seekTo((v * d).toLong()) },
+            onRelease = { v -> val d = src.durationMs(); if (d > 0) src.seekTo((v * d).toLong()) },
             modifier = Modifier.fillMaxWidth().height(16.dp),
             tick = tick,
             thumbWidth = 26.dp,
@@ -125,11 +139,11 @@ fun MainWindow(
         Spacer(Modifier.height(5.dp))
         Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
             val bw = Modifier.width(40.dp).fillMaxHeight()
-            GlyphButton(Glyph.PREV, { hub.previous() }, bw)
-            GlyphButton(Glyph.PLAY, { hub.play() }, bw)
-            GlyphButton(Glyph.PAUSE, { hub.pause() }, bw)
-            GlyphButton(Glyph.STOP, { hub.stop() }, bw)
-            GlyphButton(Glyph.NEXT, { hub.next() }, bw)
+            GlyphButton(Glyph.PREV, { src.previous() }, bw)
+            GlyphButton(Glyph.PLAY, { src.play() }, bw)
+            GlyphButton(Glyph.PAUSE, { src.pause() }, bw)
+            GlyphButton(Glyph.STOP, { src.stop() }, bw)
+            GlyphButton(Glyph.NEXT, { src.next() }, bw)
             Spacer(Modifier.width(6.dp))
             GlyphButton(Glyph.EJECT, onEject, Modifier.width(34.dp).fillMaxHeight())
             Spacer(Modifier.weight(1f))
@@ -147,13 +161,13 @@ fun MainWindow(
 }
 
 @Composable
-private fun TimeDisplay(hub: PlayerHub, settings: UiSettings, tick: LongState, modifier: Modifier) {
+private fun TimeDisplay(src: Source, settings: UiSettings, tick: LongState, modifier: Modifier) {
     val src = remember { MutableInteractionSource() }
     Canvas(modifier.clickable(interactionSource = src, indication = null) { settings.timeRemaining = !settings.timeRemaining }) {
         val now = tick.longValue
-        val playing = hub.isPlaying.value
-        val stopped = hub.stopped.value
-        val hasTrack = hub.currentIndex.value >= 0
+        val playing = src.playing()
+        val stopped = src.stopped()
+        val hasTrack = src.hasTrack()
         val h = size.height
         // Icône d'état
         val gs = h * 0.36f
@@ -164,8 +178,8 @@ private fun TimeDisplay(hub: PlayerHub, settings: UiSettings, tick: LongState, m
         }
         drawGlyph(glyph, RC.LcdGreen, Rect(Offset(2f, (h - gs) / 2f), Size(gs, gs)))
         // Temps
-        val pos = if (stopped) 0L else hub.positionMs()
-        val dur = hub.durationMs()
+        val pos = if (stopped) 0L else src.positionMs()
+        val dur = src.durationMs()
         val remaining = settings.timeRemaining && dur > 0 && hasTrack
         val ms = if (remaining) (dur - pos).coerceAtLeast(0L) else pos
         val totalSec = ms / 1000
@@ -182,10 +196,13 @@ private fun TimeDisplay(hub: PlayerHub, settings: UiSettings, tick: LongState, m
 }
 
 @Composable
-private fun AnalyzerView(hub: PlayerHub, settings: UiSettings, tick: LongState, modifier: Modifier) {
-    val engine = remember { VisualEngine(20) }
-    val src = remember { MutableInteractionSource() }
-    Canvas(modifier.clickable(interactionSource = src, indication = null) { settings.analyzerMode = (settings.analyzerMode + 1) % 3 }) {
+private fun AnalyzerView(src: Source, settings: UiSettings, tick: LongState, modifier: Modifier) {
+    val ext = settings.extMode
+    val engine = remember { VisualEngine(20, 2048) }
+    val extEngine = remember { VisualEngine(20, 1024) }
+    val bt by ExternalHub.bluetooth.collectAsState()
+    val click = remember { MutableInteractionSource() }
+    Canvas(modifier.clickable(interactionSource = click, indication = null) { settings.analyzerMode = (settings.analyzerMode + 1) % 3 }) {
         val now = tick.longValue
         val mode = settings.analyzerMode
         val w = size.width
@@ -198,7 +215,20 @@ private fun AnalyzerView(hub: PlayerHub, settings: UiSettings, tick: LongState, 
             gy += step
         }
         if (mode == 2) return@Canvas
-        engine.update(now, hub.isPlaying.value, settings.syncAuto, if (settings.syncAuto) settings.syncFineMs else settings.syncMs)
+        val engine = if (ext) extEngine else engine
+        if (ext) {
+            val delay = if (bt) settings.extDelayBtMs else settings.extDelaySpeakerMs
+            val ok = src.playing() && OutputCapture.read(extEngine.input, delay)
+            extEngine.update(now, ok, OutputCapture.rateHz())
+        } else {
+            val rate = AudioFx.sampleRate
+            val ok = src.playing() && (
+                if (settings.syncAuto) AudioFx.analyzer.readSynced(engine.input, rate, settings.syncFineMs) ||
+                    AudioFx.analyzer.read(engine.input, 300, rate)
+                else AudioFx.analyzer.read(engine.input, settings.syncMs, rate)
+                )
+            engine.update(now, ok, rate)
+        }
         if (mode == 0) {
             val n = engine.bars
             val gap = 1.5.dp.toPx()

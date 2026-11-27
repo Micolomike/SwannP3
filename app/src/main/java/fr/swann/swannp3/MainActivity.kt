@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import fr.swann.swannp3.audio.AudioFx
+import fr.swann.swannp3.external.ExternalHub
 import fr.swann.swannp3.ui.PlayerHub
 import fr.swann.swannp3.ui.SwannP3App
 import fr.swann.swannp3.ui.UiSettings
@@ -28,10 +29,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         hub.connect()
+        ExternalHub.setVisible(this, true)
     }
 
     override fun onStop() {
         hub.release()
+        ExternalHub.setVisible(this, false)
         super.onStop()
     }
 }

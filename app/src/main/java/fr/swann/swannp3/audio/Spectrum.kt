@@ -101,35 +101,27 @@ class SpectrumAnalyzer(private val n: Int = 2048) {
 }
 
 /** Dynamique visuelle façon lecteur des années 90 : montée rapide, chute douce, crêtes suspendues. */
-class VisualEngine(val bars: Int = 20) {
-    private val fftN = 2048
-    private val samples = FloatArray(fftN)
+class VisualEngine(val bars: Int = 20, private val fftN: Int = 2048) {
+    /** Échantillons à analyser, remplis par l'appelant avant [update]. */
+    val input = FloatArray(fftN)
     private val analyzer = SpectrumAnalyzer(fftN)
     private val target = FloatArray(bars)
     val levels = FloatArray(bars)
     val peaks = FloatArray(bars)
     private val hold = FloatArray(bars)
     val scope = FloatArray(576)
-    var scopeLive = false
-        private set
     private var lastNanos = 0L
 
-    /** [auto] : synchro sur l'horloge de sortie ; [ms] : correction fine (auto) ou latence fixe (manuel). */
-    fun update(nowNanos: Long, playing: Boolean, auto: Boolean, ms: Int) {
+    fun update(nowNanos: Long, haveData: Boolean, rate: Int) {
         val dt = if (lastNanos == 0L) 0.016f else ((nowNanos - lastNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastNanos = nowNanos
-        val rate = AudioFx.sampleRate
-        val ok = playing && (if (auto) AudioFx.analyzer.readSynced(samples, rate, ms) || AudioFx.analyzer.read(samples, 300, rate)
-            else AudioFx.analyzer.read(samples, ms, rate))
-        if (ok) {
-            analyzer.compute(samples, rate, target)
+        if (haveData) {
+            analyzer.compute(input, rate, target)
             val off = fftN - scope.size
-            for (i in scope.indices) scope[i] = samples[off + i]
-            scopeLive = true
+            for (i in scope.indices) scope[i] = input[off + i]
         } else {
             target.fill(0f)
             for (i in scope.indices) scope[i] *= 0.8f
-            scopeLive = false
         }
         for (i in 0 until bars) {
             val t = target[i]
